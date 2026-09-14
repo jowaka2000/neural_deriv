@@ -5,14 +5,24 @@ import toast from "react-hot-toast";
 export default function Settings() {
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [refreshingBalance, setRefreshingBalance] = useState(false); // New state for balance refresh
   const [form, setForm] = useState({
     token_name: "",
     api_token: "",
     max_daily_loss: 100,
   });
 
-  const fetchAccounts = () => {
-    axiosClient.get("/accounts/").then(({ data }) => setAccounts(data));
+  const fetchAccounts = async (showRefreshToast = false) => {
+    try {
+      if (showRefreshToast) setRefreshingBalance(true);
+      const { data } = await axiosClient.get("/accounts/");
+      setAccounts(data);
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to fetch accounts.");
+    } finally {
+      if (showRefreshToast) setRefreshingBalance(false);
+    }
   };
 
   useEffect(() => {
@@ -40,7 +50,7 @@ export default function Settings() {
   };
 
   const handleDelete = async (accountId) => {
-    if (window.confirm("Are you sure you want to delete this account?")) {
+    if (window.confirm("Are you sure you want to delete this account? This will also delete all trade history for this account.")) {
       try {
         await axiosClient.delete(`/accounts/${accountId}`);
         toast.success("Account deleted successfully.");
@@ -53,7 +63,25 @@ export default function Settings() {
 
   return (
     <div>
-      <h2 className="text-2xl font-bold text-gray-800 mb-6">API & Account Settings</h2>
+      <div className="flex justify-between items-center mb-6">
+        <h2 className="text-2xl font-bold text-gray-800">API & Account Settings</h2>
+        
+        {/* Refresh Button */}
+        <button 
+          onClick={() => fetchAccounts(true)}
+          disabled={refreshingBalance}
+          className="flex items-center gap-2 px-4 py-2 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 transition disabled:opacity-50"
+        >
+          {refreshingBalance ? (
+            <span>Updating...</span>
+          ) : (
+            <>
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+              Refresh Balances
+            </>
+          )}
+        </button>
+      </div>
       
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Form Column */}
@@ -100,7 +128,9 @@ export default function Settings() {
                     <tr key={acc.id} className="border-b border-gray-100 hover:bg-gray-50">
                       <td className="py-3 px-4 text-gray-800 font-medium">{acc.token_name}</td>
                       <td className="py-3 px-4 text-gray-600">{acc.account_number}</td>
-                      <td className="py-3 px-4 text-gray-600">${acc.balance}</td>
+                      <td className="py-3 px-4 text-gray-600 font-bold">
+                        ${refreshingBalance ? "..." : Number(acc.balance).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                      </td>
                       <td className="py-3 px-4">
                         <span className={`px-2 py-1 text-xs rounded ${acc.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                           {acc.status}

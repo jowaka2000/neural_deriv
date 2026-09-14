@@ -5,32 +5,105 @@ import { motion, AnimatePresence } from "framer-motion";
 
 // List of 1-second Volatility Indices
 const VOLATILITY_SYMBOLS = [
-  { code: "1HZ10V", name: "Volatility 10 (1s) Index" },
-  { code: "1HZ25V", name: "Volatility 25 (1s) Index" },
-  { code: "1HZ50V", name: "Volatility 50 (1s) Index" },
-  { code: "1HZ75V", name: "Volatility 75 (1s) Index" },
-  { code: "1HZ100V", name: "Volatility 100 (1s) Index" },
+  { code: "1HZ10V", name: "Vol 10 (1s)" },
+  { code: "1HZ25V", name: "Vol 25 (1s)" },
+  { code: "1HZ50V", name: "Vol 50 (1s)" },
+  { code: "1HZ75V", name: "Vol 75 (1s)" },
+  { code: "1HZ100V", name: "Vol 100 (1s)" },
 ];
+
+// Reusable Symbol Selector Component
+const SymbolSelector = ({ selectedSymbols, onChange, label, helperText }) => {
+  const toggleSymbol = (code) => {
+    if (selectedSymbols.includes(code)) {
+      onChange(selectedSymbols.filter(s => s !== code));
+    } else {
+      onChange([...selectedSymbols, code]);
+    }
+  };
+
+  const toggleAll = () => {
+    if (selectedSymbols.length === VOLATILITY_SYMBOLS.length) {
+      onChange([]);
+    } else {
+      onChange(VOLATILITY_SYMBOLS.map(s => s.code));
+    }
+  };
+
+  const allSelected = selectedSymbols.length === VOLATILITY_SYMBOLS.length;
+  const someSelected = selectedSymbols.length > 0 && !allSelected;
+
+  return (
+    <div className="mb-6">
+      <div className="flex justify-between items-center mb-2">
+        <label className="block text-sm font-medium text-gray-700">{label} <span className="text-red-500">*</span></label>
+        <button 
+          type="button" 
+          onClick={toggleAll}
+          className="text-xs font-semibold text-cyan-600 hover:text-cyan-800"
+        >
+          {allSelected ? "Deselect All" : "Select All"}
+        </button>
+      </div>
+      
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+        {VOLATILITY_SYMBOLS.map((sym) => {
+          const isSelected = selectedSymbols.includes(sym.code);
+          return (
+            <div
+              key={sym.code}
+              onClick={() => toggleSymbol(sym.code)}
+              className={`
+                relative flex items-center p-3 rounded-xl border-2 cursor-pointer transition-all
+                ${isSelected 
+                  ? 'border-cyan-500 bg-cyan-50 text-cyan-800' 
+                  : 'border-gray-200 hover:border-gray-300 bg-white text-gray-600'}
+              `}
+            >
+              <div className={`w-5 h-5 rounded border flex items-center justify-center mr-3 transition-colors
+                ${isSelected ? 'border-cyan-500 bg-cyan-500' : 'border-gray-300 bg-white'}
+              `}>
+                {isSelected && (
+                  <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7"></path></svg>
+                )}
+              </div>
+              <div className="flex-1">
+                <div className="font-medium text-sm">{sym.name}</div>
+                <div className="text-xs opacity-70 font-mono">{sym.code}</div>
+              </div>
+              {isSelected && (
+                <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-cyan-500"></div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {helperText && <p className="text-xs text-gray-400 mt-2">{helperText}</p>}
+    </div>
+  );
+};
 
 export default function Admin() {
   const [bots, setBots] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [editingBot, setEditingBot] = useState(null); // Tracks if we are editing a bot
+  const [editingBot, setEditingBot] = useState(null);
   
+  // Bot Form State
   const [form, setForm] = useState({
     name: "",
     strategy_key: "",
-    symbol: "1HZ100V",
+    symbols: [], // CHANGED: Now an array
     description: "",
     win_probability: 0,
-    parameters: '{\n  "rsi_period": 14\n}',
+    parameters: '{\n  "threshold": 10.0\n}',
     latency_limit_ms: 500,
     is_active: true
   });
 
+  // Settings State
   const [settings, setSettings] = useState({
     app_id: "",
-    active_symbols: "1HZ100V,1HZ10V,frxEURUSD"
+    active_symbols: [] // CHANGED: Now an array
   });
 
   const fetchBots = () => {
@@ -41,7 +114,7 @@ export default function Admin() {
     axiosClient.get("/admin/settings/").then(({ data }) => {
       setSettings({
         app_id: data.app_id,
-        active_symbols: Array.isArray(data.active_symbols) ? data.active_symbols.join(",") : ""
+        active_symbols: Array.isArray(data.active_symbols) ? data.active_symbols : []
       });
     });
   };
@@ -54,7 +127,6 @@ export default function Admin() {
   const handleChange = (e) => {
     const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
     
-    // Restrict Win Probability to 0-100
     if (e.target.name === 'win_probability') {
       let val = parseFloat(value);
       if (val > 100) val = 100;
@@ -74,10 +146,10 @@ export default function Admin() {
     setForm({
       name: "",
       strategy_key: "",
-      symbol: "1HZ100V",
+      symbols: [],
       description: "",
       win_probability: 0,
-      parameters: '{\n  "rsi_period": 14\n}',
+      parameters: '{\n  "threshold": 10.0\n}',
       latency_limit_ms: 500,
       is_active: true
     });
@@ -86,12 +158,17 @@ export default function Admin() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (form.symbols.length === 0) {
+      toast.error("Please select at least one symbol.");
+      return;
+    }
+    
     setLoading(true);
     try {
       const payload = {
         name: form.name,
         strategy_key: form.strategy_key,
-        symbol: form.symbol,
+        symbols: form.symbols, // Sending array
         description: form.description,
         win_probability: parseFloat(form.win_probability),
         parameters: JSON.parse(form.parameters),
@@ -100,11 +177,9 @@ export default function Admin() {
       };
 
       if (editingBot) {
-        // Update existing bot
         await axiosClient.patch(`/bots/${editingBot.id}/`, payload);
         toast.success("Bot updated successfully!");
       } else {
-        // Create new bot
         await axiosClient.post("/bots/", payload);
         toast.success("Bot strategy registered!");
       }
@@ -123,10 +198,12 @@ export default function Admin() {
     setForm({
       name: bot.name,
       strategy_key: bot.strategy_key,
-      symbol: bot.symbol,
+      symbols: bot.symbols || [], // Handle array from DB
       description: bot.description || "",
       win_probability: bot.win_probability,
-      parameters: JSON.stringify(bot.parameters, null, 2),
+      parameters: typeof bot.parameters === 'object' 
+        ? JSON.stringify(bot.parameters, null, 2) 
+        : bot.parameters,
       latency_limit_ms: bot.latency_limit_ms,
       is_active: bot.is_active
     });
@@ -134,7 +211,7 @@ export default function Admin() {
   };
 
   const handleDelete = async (botId) => {
-    if (window.confirm("Are you sure you want to delete this bot? This will also remove all user assignments for this bot.")) {
+    if (window.confirm("Are you sure you want to delete this bot?")) {
       try {
         await axiosClient.delete(`/bots/${botId}/`);
         toast.success("Bot deleted.");
@@ -149,12 +226,8 @@ export default function Admin() {
     e.preventDefault();
     setLoading(true);
     try {
-      const symbolsArray = settings.active_symbols.split(",").map(s => s.trim()).filter(s => s);
-      await axiosClient.put("/admin/settings/", {
-        app_id: settings.app_id,
-        active_symbols: symbolsArray
-      });
-      toast.success("Settings saved! Please restart the backend server to apply symbol changes.");
+      await axiosClient.put("/admin/settings/", settings);
+      toast.success("Settings saved! Please restart the backend to apply symbol changes.");
     } catch (err) {
       toast.error("Failed to save settings.");
     } finally {
@@ -163,74 +236,178 @@ export default function Admin() {
   };
 
   return (
-    <div>
-      <h2 className="text-2xl font-bold text-gray-800 mb-6">Admin Panel</h2>
+    <div className="space-y-8 pb-10">
+      <div className="flex items-center gap-3">
+        <div className="p-2 bg-blue-100 text-blue-600 rounded-lg">
+          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+        </div>
+        <div>
+          <h2 className="text-2xl font-bold text-gray-900">Admin Panel</h2>
+          <p className="text-gray-500 text-sm">Manage system configuration and trading bots</p>
+        </div>
+      </div>
       
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-10">
-        {/* System Settings Form */}
-        <div className="lg:col-span-1 bg-white p-6 rounded-xl border border-gray-200 shadow-sm h-fit">
-          <h3 className="text-lg font-semibold text-gray-700 mb-4">System Settings</h3>
-          <form onSubmit={handleSaveSettings} className="space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* System Settings */}
+        <div className="lg:col-span-1 bg-white p-6 rounded-2xl border border-gray-200 shadow-sm h-fit sticky top-6">
+          <h3 className="text-lg font-bold text-gray-800 mb-6 flex items-center gap-2">
+            <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+            System Settings
+          </h3>
+          <form onSubmit={handleSaveSettings} className="space-y-6">
             <div>
-              <label className="block text-sm font-medium text-gray-600 mb-1">Deriv App ID</label>
-              <input type="text" name="app_id" required value={settings.app_id} onChange={handleSettingsChange} className="w-full px-4 py-2 bg-white border border-gray-300 rounded-lg outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500" />
+              <label className="block text-sm font-medium text-gray-700 mb-1">Deriv App ID</label>
+              <div className="relative">
+                <input 
+                  type="text" 
+                  name="app_id" 
+                  required 
+                  value={settings.app_id} 
+                  onChange={handleSettingsChange} 
+                  className="w-full pl-4 pr-10 py-2.5 bg-white border border-gray-300 rounded-xl outline-none text-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
+                />
+                <div className="absolute right-3 top-3 text-gray-400 text-xs">App ID</div>
+              </div>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-600 mb-1">Active Symbols (comma separated)</label>
-              <input type="text" name="active_symbols" required value={settings.active_symbols} onChange={handleSettingsChange} className="w-full px-4 py-2 bg-white border border-gray-300 rounded-lg outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500" />
-              <p className="text-xs text-gray-400 mt-1">e.g., 1HZ100V,1HZ10V,frxEURUSD</p>
-            </div>
-            <button type="submit" disabled={loading} className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition disabled:opacity-50">
+
+            <SymbolSelector
+              label="Active Symbols"
+              helperText="Select which volatility indices the system will monitor."
+              selectedSymbols={settings.active_symbols}
+              onChange={(symbols) => setSettings({ ...settings, active_symbols: symbols })}
+            />
+
+            <button type="submit" disabled={loading} className="w-full py-3 bg-gray-900 hover:bg-black text-white font-bold rounded-xl transition disabled:opacity-50 shadow-lg">
               {loading ? "Saving..." : "Save Settings"}
             </button>
           </form>
         </div>
 
-        {/* Bot Form (Add / Edit) */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="text-lg font-semibold text-gray-700">{editingBot ? "Edit Bot" : "Register New Bot"}</h3>
+        {/* Bot Form */}
+        <div className="lg:col-span-2 bg-white p-8 rounded-2xl border border-gray-200 shadow-sm">
+          <div className="flex justify-between items-center mb-6 pb-4 border-b border-gray-100">
+            <div>
+              <h3 className="text-xl font-bold text-gray-900">{editingBot ? "Edit Bot Strategy" : "Register New Bot"}</h3>
+              <p className="text-sm text-gray-500 mt-1">Configure automated trading strategies</p>
+            </div>
             {editingBot && (
-              <button onClick={resetForm} className="text-sm text-gray-500 hover:text-gray-800 font-medium">
-                Cancel Edit
+              <button onClick={resetForm} className="px-4 py-2 text-sm text-gray-500 hover:text-gray-800 font-medium hover:bg-gray-100 rounded-lg transition">
+                Cancel
               </button>
             )}
           </div>
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-600 mb-1">Bot Name</label>
-              <input type="text" name="name" required value={form.name} onChange={handleChange} className="w-full px-4 py-2 bg-white border border-gray-300 rounded-lg outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500" />
+          
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="md:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Bot Name</label>
+                <input 
+                  type="text" 
+                  name="name" 
+                  required 
+                  placeholder="e.g. Volatility 100 Scalper" 
+                  value={form.name} 
+                  onChange={handleChange} 
+                  className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 placeholder:text-gray-400" 
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Strategy Key (Code)</label>
+                <input 
+                  type="text" 
+                  name="strategy_key" 
+                  required 
+                  placeholder="e.g. under_seven_strategy" 
+                  value={form.strategy_key} 
+                  onChange={handleChange} 
+                  disabled={editingBot ? true : false} 
+                  className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 disabled:bg-gray-100 disabled:text-gray-500 placeholder:text-gray-400" 
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Latency Limit (ms)</label>
+                <input 
+                  type="number" 
+                  name="latency_limit_ms" 
+                  required 
+                  value={form.latency_limit_ms} 
+                  onChange={handleChange} 
+                  className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500" 
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <textarea 
+                  name="description" 
+                  rows="2" 
+                  placeholder="Briefly describe the strategy logic..."
+                  value={form.description} 
+                  onChange={handleChange} 
+                  className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 placeholder:text-gray-400"
+                ></textarea>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Win Probability (0 - 100%)</label>
+                <div className="relative">
+                  <input 
+                    type="number" 
+                    min="0" 
+                    max="100" 
+                    step="0.1" 
+                    name="win_probability" 
+                    required 
+                    value={form.win_probability} 
+                    onChange={handleChange} 
+                    className="w-full pl-4 pr-10 py-3 bg-white border border-gray-300 rounded-xl outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500" 
+                  />
+                  <span className="absolute right-4 top-3.5 text-gray-400 font-bold">%</span>
+                </div>
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Default Parameters (JSON)</label>
+                <textarea 
+                  name="parameters" 
+                  rows="4" 
+                  value={form.parameters} 
+                  onChange={handleChange} 
+                  className="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-xl outline-none text-gray-900 font-mono text-sm focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500"
+                ></textarea>
+              </div>
+
+              <div className="md:col-span-2">
+                 <div className="flex items-center justify-between py-2">
+                    <label className="block text-sm font-medium text-gray-700">Enable this bot</label>
+                    <div 
+                        onClick={() => setForm({ ...form, is_active: !form.is_active })}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 ease-in-out cursor-pointer ${form.is_active ? 'bg-cyan-600' : 'bg-gray-200'}`}
+                    >
+                        <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition duration-200 ease-in-out ${form.is_active ? 'translate-x-6' : 'translate-x-1'}`} />
+                    </div>
+                 </div>
+              </div>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-600 mb-1">Strategy Key</label>
-              <input type="text" name="strategy_key" required value={form.strategy_key} onChange={handleChange} placeholder="rsi_strategy" disabled={editingBot ? true : false} className="w-full px-4 py-2 bg-white border border-gray-300 rounded-lg outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500 disabled:bg-gray-100" />
+
+            {/* Multi-Symbol Selector */}
+            <div className="pt-4 border-t border-gray-100">
+               <SymbolSelector
+                  label="Select Trading Symbols"
+                  helperText="This bot will run on all selected symbols."
+                  selectedSymbols={form.symbols}
+                  onChange={(symbols) => setForm({ ...form, symbols })}
+                />
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-600 mb-1">Symbol</label>
-              <select name="symbol" required value={form.symbol} onChange={handleChange} className="w-full px-4 py-2 bg-white border border-gray-300 rounded-lg outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500">
-                {VOLATILITY_SYMBOLS.map(sym => (
-                  <option key={sym.code} value={sym.code}>{sym.name} ({sym.code})</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-600 mb-1">Latency Limit (ms)</label>
-              <input type="number" name="latency_limit_ms" required value={form.latency_limit_ms} onChange={handleChange} className="w-full px-4 py-2 bg-white border border-gray-300 rounded-lg outline-none text-gray-900" />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-600 mb-1">Description</label>
-              <textarea name="description" rows="2" value={form.description} onChange={handleChange} className="w-full px-4 py-2 bg-white border border-gray-300 rounded-lg outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500"></textarea>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-600 mb-1">Win Probability (0 - 100%)</label>
-              <input type="number" min="0" max="100" step="0.1" name="win_probability" required value={form.win_probability} onChange={handleChange} className="w-full px-4 py-2 bg-white border border-gray-300 rounded-lg outline-none text-gray-900" />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-600 mb-1">Default Parameters (JSON)</label>
-              <textarea name="parameters" rows="4" value={form.parameters} onChange={handleChange} className="w-full px-4 py-2 bg-gray-50 border border-gray-300 rounded-lg outline-none text-gray-900 font-mono text-sm"></textarea>
-            </div>
-            <div className="md:col-span-2">
-              <button type="submit" disabled={loading} className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-700 text-white font-semibold rounded-lg transition disabled:opacity-50">
+
+            <div className="pt-6 flex justify-end">
+              <button 
+                type="submit" 
+                disabled={loading || form.symbols.length === 0} 
+                className="px-8 py-3.5 bg-cyan-600 hover:bg-cyan-700 text-white font-bold rounded-xl transition disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-cyan-200"
+              >
                 {loading ? "Saving..." : (editingBot ? "Update Bot" : "Register Bot")}
               </button>
             </div>
@@ -239,36 +416,65 @@ export default function Admin() {
       </div>
 
       {/* Registered Bots List */}
-      <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-        <h3 className="text-lg font-semibold text-gray-700 mb-4">Registered Strategies</h3>
-        <div className="space-y-4">
-          {bots.length === 0 ? (
-            <div className="py-6 text-center text-gray-400">No bots registered yet.</div>
-          ) : (
-            bots.map(bot => (
-              <div key={bot.id} className="border border-gray-200 p-4 rounded-lg flex justify-between items-start">
-                <div>
-                  <h4 className="font-semibold text-gray-800">{bot.name} <span className="text-xs font-mono text-gray-400 bg-gray-100 px-2 py-0.5 rounded">{bot.strategy_key}</span></h4>
-                  <p className="text-sm text-gray-500 mt-1">{bot.description}</p>
-                  <div className="mt-2 flex gap-4 text-xs text-gray-500">
-                    <span>Symbol: <span className="font-bold text-cyan-600">{bot.symbol}</span></span>
-                    <span>Win Rate: {bot.win_probability}%</span>
-                    <span>Latency Limit: {bot.latency_limit_ms}ms</span>
+      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+        <div className="px-6 py-5 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
+          <h3 className="font-bold text-gray-900">Registered Strategies</h3>
+          <span className="text-xs text-gray-500 font-medium bg-white px-3 py-1 rounded-full border border-gray-200">
+            {bots.length} Active
+          </span>
+        </div>
+        
+        {bots.length === 0 ? (
+          <div className="py-12 text-center text-gray-400 flex flex-col items-center">
+            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-3">
+              <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
+            </div>
+            <p>No bots registered yet.</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-gray-100">
+            {bots.map(bot => (
+              <div key={bot.id} className="p-6 hover:bg-gray-50 transition">
+                <div className="flex flex-col md:flex-row justify-between md:items-start gap-4">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-3 mb-2">
+                      <h4 className="font-bold text-lg text-gray-900">{bot.name}</h4>
+                      <span className="text-xs font-mono text-gray-400 bg-gray-100 px-2 py-0.5 rounded border border-gray-200">{bot.strategy_key}</span>
+                      <span className={`px-2 py-0.5 text-xs font-bold rounded-full ${bot.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                        {bot.is_active ? 'Active' : 'Paused'}
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-600 mb-3 max-w-2xl">{bot.description}</p>
+                    
+                    <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-gray-500">
+                      <span className="flex items-center gap-1.5">
+                        <svg className="w-4 h-4 text-cyan-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
+                        Symbols: {bot.symbols ? bot.symbols.join(', ') : 'None'}
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <svg className="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                        Win Rate: <span className="font-bold text-gray-900">{bot.win_probability}%</span>
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <svg className="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Latency: <span className="font-bold text-gray-900">{bot.latency_limit_ms}ms</span>
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <div className="flex flex-col items-end gap-2">
-                  <span className={`px-2 py-1 text-xs rounded ${bot.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                    {bot.is_active ? 'Available' : 'Disabled'}
-                  </span>
-                  <div className="flex gap-2 mt-2">
-                    <button onClick={() => handleEdit(bot)} className="text-xs text-blue-600 hover:text-blue-800 font-medium">Edit</button>
-                    <button onClick={() => handleDelete(bot.id)} className="text-xs text-red-500 hover:text-red-700 font-medium">Delete</button>
+                  
+                  <div className="flex flex-col md:flex-row gap-3 md:items-center">
+                    <button onClick={() => handleEdit(bot)} className="px-4 py-2 bg-white border border-gray-300 hover:border-gray-400 hover:bg-gray-50 text-gray-700 font-medium rounded-lg text-sm transition shadow-sm">
+                      Edit
+                    </button>
+                    <button onClick={() => handleDelete(bot.id)} className="px-4 py-2 bg-red-50 border border-red-100 hover:bg-red-100 text-red-600 font-medium rounded-lg text-sm transition">
+                      Delete
+                    </button>
                   </div>
                 </div>
               </div>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
