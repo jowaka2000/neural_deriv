@@ -430,7 +430,7 @@ export default function BotConfig() {
     max_daily_loss: 50,
     max_daily_profit: 100,
     trade_mode: "demo",
-    is_enabled: true
+    is_enabled: true,
   });
 
   // Helper: Map raw symbol to readable Volatility name
@@ -458,11 +458,11 @@ export default function BotConfig() {
     axiosClient.get(`/assignments/bot/${id}`)
       .then(({ data }) => {
         setActiveAssignment(data);
-        setConfig({
+             setConfig({
           ...config,
           deriv_account_id: data.deriv_account_id,
           stake_amount: data.stake_amount,
-          trade_mode: data.trade_mode
+          trade_mode: data.trade_mode,
         });
       })
       .catch(() => setActiveAssignment(null));
@@ -498,6 +498,7 @@ export default function BotConfig() {
         max_trades_per_day: parseInt(config.max_trades_per_day),
         max_daily_loss: parseFloat(config.max_daily_loss),
         max_daily_profit: parseFloat(config.max_daily_profit),
+        
       });
       setActiveAssignment(data);
       toast.success("Bot activated! It will start trading on the next signal.");
@@ -623,6 +624,9 @@ export default function BotConfig() {
                   <p className="text-xs text-gray-400 uppercase">Max Trades/Day</p>
                   <p className="text-xl font-bold text-gray-900">{activeAssignment.max_trades_per_day}</p>
                 </div>
+
+          
+                
                 <div className="bg-gray-50 p-4 rounded-lg">
                   <p className="text-xs text-gray-400 uppercase">Max Loss</p>
                   <p className="text-xl font-bold text-red-600">${activeAssignment.max_daily_loss}</p>

@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import axiosClient from "../axiosClient";
 import toast from "react-hot-toast";
-import { motion, AnimatePresence } from "framer-motion";
 
 // List of 1-second Volatility Indices
 const VOLATILITY_SYMBOLS = [
@@ -31,7 +30,6 @@ const SymbolSelector = ({ selectedSymbols, onChange, label, helperText }) => {
   };
 
   const allSelected = selectedSymbols.length === VOLATILITY_SYMBOLS.length;
-  const someSelected = selectedSymbols.length > 0 && !allSelected;
 
   return (
     <div className="mb-6">
@@ -97,7 +95,10 @@ export default function Admin() {
     win_probability: 0,
     parameters: '{\n  "threshold": 10.0\n}',
     latency_limit_ms: 500,
-    is_active: true
+    is_active: true,
+    max_trades_per_window: 0,
+    trade_window_minutes: 10,
+    min_seconds_between_trades: 0
   });
 
   // Settings State
@@ -151,7 +152,10 @@ export default function Admin() {
       win_probability: 0,
       parameters: '{\n  "threshold": 10.0\n}',
       latency_limit_ms: 500,
-      is_active: true
+      is_active: true,
+      max_trades_per_window: 0,
+      trade_window_minutes: 10,
+      min_seconds_between_trades: 0
     });
     setEditingBot(null);
   };
@@ -173,7 +177,11 @@ export default function Admin() {
         win_probability: parseFloat(form.win_probability),
         parameters: JSON.parse(form.parameters),
         latency_limit_ms: parseInt(form.latency_limit_ms),
-        is_active: form.is_active
+        is_active: form.is_active,
+        
+        max_trades_per_window: parseInt(form.max_trades_per_window),
+        trade_window_minutes: parseInt(form.trade_window_minutes),
+        min_seconds_between_trades: parseInt(form.min_seconds_between_trades),
       };
 
       if (editingBot) {
@@ -205,7 +213,11 @@ export default function Admin() {
         ? JSON.stringify(bot.parameters, null, 2) 
         : bot.parameters,
       latency_limit_ms: bot.latency_limit_ms,
-      is_active: bot.is_active
+      is_active: bot.is_active,
+      
+      max_trades_per_window: bot.max_trades_per_window ?? 0,
+      trade_window_minutes: bot.trade_window_minutes ?? 10,
+      min_seconds_between_trades: bot.min_seconds_between_trades ?? 0
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -391,6 +403,38 @@ export default function Admin() {
                  </div>
               </div>
             </div>
+
+
+                        {/* Trade Pacing — Admin controlled */}
+            <div className="pt-4 border-t border-gray-100">
+              <p className="text-sm font-semibold text-gray-700">Trade Pacing</p>
+              <p className="text-xs text-gray-400 mb-4">
+                Platform-level limits applied to every account running this bot. Clients cannot change these.
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Max Trades / Window</label>
+                  <input type="number" min="0" name="max_trades_per_window" required
+                    value={form.max_trades_per_window} onChange={handleChange}
+                    className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500" />
+                  <p className="text-xs text-gray-400 mt-1">0 = unlimited</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Window Length (min)</label>
+                  <input type="number" min="1" name="trade_window_minutes" required
+                    value={form.trade_window_minutes} onChange={handleChange}
+                    className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Min Seconds Between Trades</label>
+                  <input type="number" min="0" name="min_seconds_between_trades" required
+                    value={form.min_seconds_between_trades} onChange={handleChange}
+                    className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl outline-none text-gray-900 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500" />
+                  <p className="text-xs text-gray-400 mt-1">0 = no minimum spacing</p>
+                </div>
+              </div>
+            </div>
+
 
             {/* Multi-Symbol Selector */}
             <div className="pt-4 border-t border-gray-100">
