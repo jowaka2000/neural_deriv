@@ -3,30 +3,21 @@ import axiosClient from "../../axiosClient";
 
 const PAGE_SIZE = 15;
 
-// ============================================================
-// SYMBOL NAME MAP
-// Add new symbols here as the platform expands.
-// Unknown codes automatically fall back to the raw symbol.
-// ============================================================
 const SYMBOL_NAMES = {
-  // 1-second volatility indices
   "1HZ10V": "Volatility 10 (1s)",
   "1HZ25V": "Volatility 25 (1s)",
   "1HZ50V": "Volatility 50 (1s)",
   "1HZ75V": "Volatility 75 (1s)",
   "1HZ100V": "Volatility 100 (1s)",
-  // Standard volatility indices (2 ticks/sec)
   "R_10": "Volatility 10",
   "R_25": "Volatility 25",
   "R_50": "Volatility 50",
   "R_75": "Volatility 75",
   "R_100": "Volatility 100",
-  // Crash / Boom
   "CRASH1000": "Crash 1000 Index",
   "BOOM1000": "Boom 1000 Index",
   "CRASH500": "Crash 500 Index",
   "BOOM500": "Boom 500 Index",
-  // Forex
   "frxEURUSD": "EUR/USD",
   "frxGBPUSD": "GBP/USD",
   "frxUSDJPY": "USD/JPY",
@@ -35,7 +26,6 @@ const SYMBOL_NAMES = {
 
 const getSymbolName = (symbol) => SYMBOL_NAMES[symbol] || symbol;
 
-// Optional: friendlier contract type labels
 const CONTRACT_NAMES = {
   CALL: "Call",
   PUT: "Put",
@@ -50,15 +40,6 @@ const CONTRACT_NAMES = {
 
 const getContractName = (type) => CONTRACT_NAMES[type] || type;
 
-const STATUS_STYLES = {
-  OPEN: "bg-blue-50 text-blue-700 border border-blue-200 animate-pulse",
-  PENDING: "bg-blue-50 text-blue-700 border border-blue-200 animate-pulse",
-  SOLD: "bg-emerald-100 text-emerald-700",
-  WON: "bg-emerald-100 text-emerald-700",
-  LOST: "bg-red-100 text-red-700",
-  CANCELLED: "bg-gray-100 text-gray-500",
-};
-
 export default function BotTrades({ assignmentId }) {
   const [trades, setTrades] = useState([]);
   const [total, setTotal] = useState(0);
@@ -69,7 +50,6 @@ export default function BotTrades({ assignmentId }) {
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  // Reset to first page when switching assignment
   useEffect(() => {
     setPage(0);
   }, [assignmentId]);
@@ -86,7 +66,6 @@ export default function BotTrades({ assignmentId }) {
         })
         .then(({ data }) => {
           if (cancelled) return;
-          // Safety: if the current page fell out of range, snap back to page 1
           if (data.total > 0 && page * PAGE_SIZE >= data.total) {
             setPage(0);
             return;
@@ -102,8 +81,8 @@ export default function BotTrades({ assignmentId }) {
         });
     };
 
-    fetchTrades(true);                                  // initial load (with spinner)
-    const interval = setInterval(() => fetchTrades(false), 5000);  // silent refresh
+    fetchTrades(true);
+    const interval = setInterval(() => fetchTrades(false), 5000);
 
     return () => {
       cancelled = true;
@@ -116,7 +95,7 @@ export default function BotTrades({ assignmentId }) {
 
   return (
     <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-      <div className="px-6 py-4 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
+      <div className="px-4 sm:px-6 py-4 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
         <h3 className="font-bold text-gray-900">Recent Trades</h3>
         <div className="flex items-center gap-3 text-xs text-gray-400">
           {openCount > 0 && (
@@ -135,57 +114,88 @@ export default function BotTrades({ assignmentId }) {
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Time</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Symbol</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
-              <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Stake</th>
-              <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Profit</th>
-              <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+              <th className="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Time
+              </th>
+              <th className="px-3 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Market
+              </th>
+              <th className="px-3 sm:px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Stake / P&amp;L
+              </th>
+              <th className="px-3 sm:px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Status
+              </th>
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
             {loading ? (
               <tr>
-                <td colSpan="6" className="px-6 py-10 text-center text-sm text-gray-400">
+                <td colSpan="4" className="px-6 py-10 text-center text-sm text-gray-400">
                   Loading trades...
                 </td>
               </tr>
             ) : trades.length === 0 ? (
               <tr>
-                <td colSpan="6" className="px-6 py-10 text-center text-sm text-gray-400">
+                <td colSpan="4" className="px-6 py-10 text-center text-sm text-gray-400">
                   No trades executed yet.
                 </td>
               </tr>
             ) : (
               trades.map((trade) => {
                 const isOpen = trade.status === "OPEN" || trade.status === "PENDING";
-                const badgeClass = STATUS_STYLES[trade.status] || "bg-gray-100 text-gray-700";
+                const d = new Date(trade.start_time);
+                const plColor = isOpen
+                  ? "text-gray-300"
+                  : trade.profit >= 0
+                  ? "text-emerald-600"
+                  : "text-red-500";
+
                 return (
                   <tr key={trade.id} className="hover:bg-gray-50 transition">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 font-mono">
-                      {new Date(trade.start_time).toLocaleString()}
+                    {/* Time: stacked — time on top, date below */}
+                    <td className="px-3 sm:px-6 py-3 whitespace-nowrap">
+                      <div className="text-sm font-semibold text-gray-900">
+                        {d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                      </div>
+                      <div className="text-xs text-gray-400">
+                        {d.toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" })}
+                      </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm text-gray-900 font-bold">
+
+                    {/* Market: symbol on top, contract type below */}
+                    <td className="px-3 sm:px-6 py-3">
+                      <div className="text-sm font-bold text-gray-900 truncate max-w-[140px] sm:max-w-none">
                         {getSymbolName(trade.symbol)}
                       </div>
-                      
+                      <div className="text-xs text-gray-400">
+                        {getContractName(trade.contract_type)}
+                      </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                      {getContractName(trade.contract_type)}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">
-                      ${trade.stake.toFixed(2)}
-                    </td>
-                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-right font-bold ${
-                      isOpen ? "text-gray-400" : trade.profit >= 0 ? "text-emerald-600" : "text-red-600"
-                    }`}>
-                      {isOpen ? "—" : `${trade.profit >= 0 ? "+" : ""}${trade.profit.toFixed(2)}`}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center">
-                      <span className={`px-3 py-1 rounded-full text-xs font-bold ${badgeClass}`}>
-                        {trade.status}
+
+                    {/* Stake / P&L: stake bold, result as colored superscript */}
+                    <td className="px-3 sm:px-6 py-3 text-right whitespace-nowrap">
+                      <span className="text-sm font-bold text-gray-900">
+                        ${trade.stake.toFixed(2)}
                       </span>
+                      <sup className={`ml-1 text-xs font-bold ${plColor}`}>
+                        {isOpen ? "—" : `${trade.profit >= 0 ? "+" : ""}${trade.profit.toFixed(2)}`}
+                      </sup>
+                    </td>
+
+                    {/* Status: compact — color lives in the P&L now */}
+                    <td className="px-3 sm:px-6 py-3 text-center whitespace-nowrap">
+                      {isOpen ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 animate-pulse">
+                          LIVE
+                        </span>
+                      ) : trade.status === "LOST" ? (
+                        <span className="text-[10px] font-bold text-red-500 uppercase">Lost</span>
+                      ) : (
+                        <span className="text-[10px] font-bold text-emerald-600 uppercase">
+                          {trade.status === "SOLD" ? "Sold" : "Won"}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 );
@@ -196,7 +206,7 @@ export default function BotTrades({ assignmentId }) {
       </div>
 
       {/* Pagination Footer */}
-      <div className="px-6 py-3 border-t border-gray-100 bg-gray-50 flex items-center justify-between">
+      <div className="px-4 sm:px-6 py-3 border-t border-gray-100 bg-gray-50 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-gray-500">
           Showing <span className="font-semibold text-gray-700">{from}–{to}</span> of{" "}
           <span className="font-semibold text-gray-700">{total}</span> trades
